@@ -94,7 +94,7 @@ small{font-size:14px;color:var(--soft);display:block}
 <header>
 <button id="piece" aria-haspopup="dialog" aria-label="Mes morceaux"></button>
 <button class="ic" id="hands"><svg viewBox="0 0 26 26" stroke="none"><rect id="hl" x="2" y="4" width="10" height="18" rx="4" fill="#74bff2" stroke="none"/><rect id="hr" x="14" y="4" width="10" height="18" rx="4" fill="#f9bd35" stroke="none"/></svg><span id="hn">Les deux</span></button>
-<button class="ic" id="leftb" aria-label="Main gauche simplifiée en accords"><svg viewBox="0 0 26 26"><path d="M4 6h7M4 13h7M4 20h7"/><rect x="15" y="4" width="8" height="18" rx="3"/></svg><span>Simplifier</span></button>
+<button class="ic" id="leftb" aria-label="Main gauche simplifiée"><svg viewBox="0 0 26 26"><path d="M4 6h7M4 13h7M4 20h7"/><rect x="15" y="4" width="8" height="18" rx="3"/></svg><span>Simplifier</span></button>
 <button class="ic" id="loopb" aria-label="Boucle"><svg viewBox="0 0 26 26"><path d="M5 12V10a4 4 0 0 1 4-4h12M18 3l3 3-3 3M21 14v2a4 4 0 0 1-4 4H5M8 23l-3-3 3-3"/></svg><span>Boucle</span></button>
 <button class="ic" id="viewb" aria-label="Notes qui tombent"><svg viewBox="0 0 26 26"><path d="M7 3v8M13 7v9M19 3v5M3 22h20"/></svg><span>Cascade</span></button>
 <button class="ic" id="micb" aria-label="Attends que je joue la bonne note"><svg viewBox="0 0 26 26"><rect x="9.5" y="2.5" width="7" height="12" rx="3.5"/><path d="M5 12a8 8 0 0 0 16 0M13 20v4"/></svg><span>Attends-moi</span></button>
@@ -140,8 +140,9 @@ ou, avec des paroles :
 <small>« Attends-moi » : l'appli écoute ton piano et n'avance que lorsque tu joues la bonne note. Elle ne joue rien elle-même.</small>
 <button id="tune" style="margin-top:8px">Régler sur mon piano</button></fieldset>
 <fieldset><legend>Écart des doigts</legend><div class="seg" id="span"><button data-v="small">Petites mains</button><button data-v="full">Comme écrit</button></div>
-<small>« Petites mains » : l’air et la basse restent, et aucun accord n’est plus large que de Do à La.</small></fieldset>
-<fieldset><legend>Main gauche</legend><div class="seg" id="left"><button data-v="full">Comme écrite</button><button data-v="easy">Simplifiée, en accords</button></div></fieldset>
+<small>« Petites mains » : l’air et la basse restent, et aucun accord n’est plus large que de Do à La, sauf une octave seule.</small></fieldset>
+<fieldset><legend>Main gauche</legend><div class="seg" id="left"><button data-v="arp">En ballade</button><button data-v="full">Comme écrite</button><button data-v="easy">Simplifiée</button></div>
+<small>« En ballade » : quand le morceau demande un accord à chaque main en même temps, la gauche joue des arpèges et la droite fait chanter l’air. « Simplifiée » : une seule basse tenue dans ce cas, sinon un accord tenu.</small></fieldset>
 <fieldset><legend>Durée des notes</legend><div class="seg" id="dur"><button data-v="bloc">Blocs</button><button data-v="num">Nombre de temps</button><button data-v="fig">Petite note</button></div></fieldset>
 <fieldset><legend>Affichage des notes</legend><div class="seg" id="view"><button data-v="B">Nom sur la portée</button><button data-v="A">Note et nom</button><button data-v="C">Noms seuls</button></div></fieldset>
 <fieldset><legend>Accords américains</legend><div class="seg" id="kind"><button data-v="simple">Simples (G, Am)</button><button data-v="full">Complets (Gmaj7)</button></div></fieldset>
@@ -191,7 +192,7 @@ DEMO.push(
  air('nuit','Gruber, Douce nuit',84,3,0,'G4/6 A4/2 G4/4 | E4/12 | G4/6 A4/2 G4/4 | E4/12 | D5/8 D5/4 | B4/12 | C5/8 C5/4 | G4/12 | A4/8 A4/4 | C5/6 B4/2 A4/4 | G4/6 A4/2 G4/4 | E4/12 | A4/8 A4/4 | C5/6 B4/2 A4/4 | G4/6 A4/2 G4/4 | E4/12 | D5/8 D5/4 | F5/6 D5/2 B4/4 | C5/12 | E5/12 | C5/4 G4/4 E4/4 | G4/6 F4/2 D4/4 | C4/24','C C C C G G C C F F C C F F C C G G C C C G C C'),
  air('grace','Air traditionnel, Amazing Grace',84,3,1,'D4/4 | G4/8 B4/2 G4/2 | B4/8 A4/4 | G4/8 E4/4 | D4/8 D4/4 | G4/8 B4/2 G4/2 | B4/8 A4/4 | D5/20 B4/4 | D5/6 B4/2 D5/2 B4/2 | G4/8 D4/4 | E4/6 G4/2 G4/2 E4/2 | D4/8 D4/4 | G4/8 B4/2 G4/2 | B4/8 A4/4 | G4/12','G G C G G G D D G G C G G D G'));
 let mine=store.get('piano.pieces',[]);
-const S=Object.assign({piece:'elise',speed:50,mode:'run',hand:'2',view:'B',fall:false,left:'full',dur:'bloc',kind:'simple',fing:true,chords:true,full:false,vr:100,vl:100,vm:0,hear:'mine',count:true,ramp:false,tune:0,pedal:true,sung:true,span:'small'},store.get('piano.set',{}));
+const S=Object.assign({piece:'elise',speed:50,mode:'run',hand:'2',view:'B',fall:false,left:'arp',dur:'bloc',kind:'simple',fing:true,chords:true,full:false,vr:100,vl:100,vm:0,hear:'mine',count:true,ramp:false,tune:0,pedal:true,sung:true,span:'small'},store.get('piano.set',{}));if(!S.arpOk){if(S.left==='full')S.left='arp';S.arpOk=true}
 if(S.sound===false)S.vr=S.vl=0;if(S.metro)S.vm=60;delete S.sound;delete S.metro;
 const PR=store.get('piano.prog',{}),rec=id=>PR[id]??={},keepPR=()=>store.set('piano.prog',PR);
 const save=()=>store.set('piano.set',S);
@@ -308,15 +309,46 @@ function pedals(){
 const SIXTE=9;
 function tight(N){const G=new Map();for(const n of N){const k=n.h+':'+n.t.toFixed(4);G.has(k)?G.get(k).push(n):G.set(k,[n])}
   const out=new Map();
-  for(const c of G.values()){const ms=c.map(midi),hi=Math.max(...ms),lo=Math.min(...ms);if(hi-lo<=SIXTE)continue;
+  for(const c of G.values()){const ms=c.map(midi),hi=Math.max(...ms),lo=Math.min(...ms);if(hi-lo<=SIXTE||hi-lo===12&&new Set(ms).size===2)continue;
     const h=c[0].h,a=h?lo:hi,s=h?-7:7,kept=new Set(ms.filter(m=>Math.abs(m-a)<=SIXTE)),pc=new Set([...kept].map(m=>m%12));
     for(const n of c){const m=midi(n);if(kept.has(m))continue;let x=null;
       if(!pc.has(m%12)&&!N.some(o=>o.h!==h&&o.t<=n.t+1e-3&&o.t+o.d>n.t+1e-3&&midi(o)%12===m%12)){const v={...n,p:n.p+s,f:0};while(Math.abs(midi(v)-a)>SIXTE&&(a-midi(v))*(h?-1:1)>0)v.p+=s;
         if(Math.abs(midi(v)-a)<=SIXTE&&(a-midi(v))*(h?-1:1)>0&&!kept.has(midi(v))){x=v;kept.add(midi(v));pc.add(m%12)}}
       out.set(n,x)}}
   return out.size?N.map(n=>out.has(n)?out.get(n):n).filter(Boolean):N}
-function rebuild(){CH=chordsOf();const PN=S.span==='small'?tight(P.notes):P.notes;if(S.kind==='simple')CH=CH.map(c=>({...c,b:c.n.split('/')[1],n:plain(c.n)}));
-  Q=P.song?accomp():!easy()&&P.arp?[...PN,...CH.flatMap(arp)]:easy()?[...PN.filter(n=>n.h===0),...CH.flatMap((c,ci)=>tones(c.n).map(x=>({...x,t:c.t,d:c.d,h:1,ci})))]:PN;
+// Deux accords plaqués en même temps, un à chaque main ?
+const chord2=N=>{const G={};for(const n of N)(G[n.t.toFixed(3)]??=[new Set,new Set])[n.h?1:0].add(midi(n));return Object.values(G).some(g=>g[0].size>1&&g[1].size>1)};
+// Version ballade : ample à l'oreille, simple sous les doigts. On lit d'abord le caractère de chaque mesure d'après la main droite :
+// 2 = refrain (l'air y est écrit en accords), 1 = calme (la droite se tait ou tient), 0 = couplet
+const at=(n,m)=>({p:n.p+7*Math.round((m-midi(n))/12),a:n.a}),byT=N=>{const G={};for(const n of N)(G[n.t.toFixed(4)]??=[]).push(n);return Object.values(G).sort((a,b)=>a[0].t-b[0].t)};
+function moods(R){const bt=P.beat||1,K=byT(R),M=[];P.bars.forEach((a,i)=>{const z=P.bars[i+1]??P.end,g=K.filter(g=>g[0].t>=a-1e-3&&g[0].t<z-1e-3),grid=g.every(x=>{const q=(x[0].t-a)/bt*2;return Math.abs(q-Math.round(q))<.02});
+  M.push(g.filter(x=>x.length>1).length>=3||!g.length&&M[i-1]===2?2:g.length<=3&&grid?1:0)});return M}
+// Main gauche : cinq marches (basse grave, quinte, octave, dixième, douzième), toujours sous les mêmes doigts 5 2 1 2 1.
+// Au refrain et dans les mesures calmes la vague monte et redescend, au couplet elle monte seulement, plus lente, là où l'air laisse de la place. Seulement des notes de l'accord entendues dans le morceau
+function broken(L,R,M){const bt=P.beat||1,sub=Math.abs(bt-1.5)<.01?3:2,st=bt/sub,K=byT(L);
+  return K.flatMap((g,gi)=>{const c=[...new Map(g.map(n=>[midi(n),n])).values()].sort((a,b)=>midi(a)-midi(b));if(c.length<2)return g;
+    const t0=c[0].t,t1=Math.min(Math.max(...c.map(n=>n.t+n.d)),K[gi+1]?.[0].t??1e9);let b=midi(c[0]);while(b>45)b-=12;while(b<33)b+=12;
+    const U=new Map([[0,c[0]]]),iv=n=>(midi(n)-b+240)%12;for(const n of c)if(!U.has(iv(n)))U.set(iv(n),n);
+    if(U.size<3){const now=CH.find(x=>t0>=x.t-1e-3&&t0<x.t+x.d-1e-3),heard=new Set(R.filter(n=>n.t<t1-1e-3&&n.t+n.d>t0+.05).map(n=>midi(n)%12));for(const x of now?tones(now.n):[])if(!U.has(iv(x))&&heard.has(midi(x)%12))U.set(iv(x),x)}
+    const I=[...U.keys()].filter(x=>x),one=I.includes(7)?7:Math.max(...I.filter(x=>x>4&&x<10),-1)>0?Math.max(...I.filter(x=>x>4&&x<10)):Math.max(...I),S5=[b,b+one];
+    for(let m=b+12;S5.length<5&&m<b+25;m++)if(U.has((m-b)%12))S5.push(m);
+    const V=S5.map(m=>at(U.get((m-b)%12),m)),out=[],put=(i,x,y,k)=>out.push({...V[i],t:x,d:y-x,h:1,f:[5,2,1,2,1][i],v:i?(k===2?.52:.42):.8});
+    for(let a=t0;a<t1-1e-3;){const i=barAt(a),z=Math.min(t1,P.bars[i+1]??P.end),n=Math.max(1,Math.round((z-a)/st)),k=M[i],top=n>7?4:Math.min(4,n>>1),low=Math.min(...R.filter(q=>q.t<z-1e-3&&q.t+q.d>a+1e-3).map(midi),99);
+      let w=k&&n>4?[...Array(top+1).keys(),...Array.from({length:top-1},(_,j)=>top-1-j)]:[0,1,2,3,4];while(w.some(j=>S5[j]>=low&&j>1))w=w.map(j=>S5[j]>=low&&j>1?Math.max(1,j-2):j);
+      if(k||n<=4)for(let j=0;j<n;j++)put(w[j%w.length],a+j*st,j===n-1?z:a+(j+1)*st,k);
+      else{const on=[0,1,2,2+1/sub,3].map(x=>a+x*bt).filter(x=>x<z-1e-3);on.forEach((x,j)=>put(w[j],x,on[j+1]??z,k))}
+      a=z}
+    return out})}
+// Main droite : l'air entier et bien en avant. Couplet : une note dessous (sixte ou tierce) sur les temps et les notes longues. Refrain : sous chaque note. Dernier refrain : en octaves
+function light(R,M){const bt=P.beat||1,K=byT(R),fin=P.end*.91;
+  return K.flatMap((g,gi)=>{const c=[...g].sort((a,b)=>midi(b)-midi(a)),t0=c[0].t,i=barAt(t0),k=M[i],top={...c[0],v:k===2?1:.88},nx=K[gi+1]?.[0].t??1e9,off=((t0-P.bars[i])/bt)%1;if(c.length<2)return [top];
+    const under=n=>({...n,d:Math.min(n.d,Math.max(nx-t0,.1)),v:.58}),w=n=>midi(top)-midi(n),oct=c.find(n=>w(n)===12);
+    if(oct&&(c.length===2||k===2&&t0>=fin))return [top,{...under(oct),v:.75}];
+    if(top.d>=4*bt&&w(c.at(-1))<=SIXTE)return [top,...c.slice(1).map(under)];
+    if(!k&&top.d<.75*bt-1e-3&&Math.min(off,1-off)>.02)return [top];
+    const best=[8,9,3,4,7,6,5].map(x=>c.find(n=>w(n)===x)).find(Boolean);return best?[top,under(best)]:[top]})}
+function rebuild(){CH=chordsOf();let PN=S.span==='small'?tight(P.notes):P.notes;const duo=chord2(P.notes);if(S.left==='arp'&&duo){const R=P.notes.filter(n=>!n.h),M=moods(R),D=S.span==='small'?light(R,M):R;PN=[...D,...broken(P.notes.filter(n=>n.h),D,M)]}if(S.kind==='simple')CH=CH.map(c=>({...c,b:c.n.split('/')[1],n:plain(c.n)}));
+  Q=P.song?accomp():!easy()&&P.arp?[...PN,...CH.flatMap(arp)]:easy()?[...PN.filter(n=>n.h===0),...CH.flatMap((c,ci)=>tones(c.n).slice(0,duo?1:9).map(x=>({...x,t:c.t,d:c.d,h:1,ci})))]:PN;
   fingers();PED=S.pedal?pedals():[];$('ped').hidden=!PED.length;$('pedby').textContent=P.ped?.length?'Pour ce morceau : d’après la partition.':'Pour ce morceau : proposition d’après les accords, ton oreille décide.';
   const bt=P.beat||1,num=P.num||4;beats=[];P.bars.forEach((a,i)=>{const len=(P.bars[i+1]??P.end)-a,off=i===0&&len<bt*num-1e-3?num-Math.round(len/bt):0;for(let k=0;k*bt<len-1e-3;k++)beats.push({t:a+k*bt,k:k+1+off})});
   $('tags').classList.toggle('two',CH.length>0&&(S.chords||easy()));
@@ -480,7 +512,7 @@ function audio(){if(!wake||wake.released)awake();if(!ac){try{ac=new (window.Audi
     cv.buffer=b;w.gain.value=.16;bus.connect(cv).connect(w).connect(out)}catch{return}}if(ac.state==='suspended')ac.resume().catch(()=>{})}
 const mute=(v,k)=>{const now=ac.currentTime;v.g.gain.cancelScheduledValues(now);v.g.gain.setTargetAtTime(0,now,k);try{v.s.stop(now+k*8)}catch{}},hush=()=>{VO.forEach(v=>mute(v,.07));VO.clear()};
 function ring(n){
-  const q=(n.h?S.vl:S.vr)/100;if(!q||!ac)return;const m=midi(n),now=ac.currentTime+.005,pd=pedAt(n.t),sec=Math.max(n.d,pd?pd[1]-n.t:0)*60/(P.bpm*S.speed/100);
+  const q=(n.h?S.vl:S.vr)/100*(n.v||1);if(!q||!ac)return;const m=midi(n),now=ac.currentTime+.005,pd=pedAt(n.t),sec=Math.max(n.d,pd?pd[1]-n.t:0)*60/(P.bpm*S.speed/100);
   let k=-1;SB.forEach((b,i)=>{const d=Math.abs(21+3*i-m);if(d<10&&(k<0||d<Math.abs(21+3*k-m)))k=i});if(k<0)return synth(m,q,now,sec);
   const s=ac.createBufferSource(),g=ac.createGain(),len=Math.min(6.5,Math.max(.22,sec)),rel=m>88?.35:.1,v={s,g},old=VO.get(m);if(old)mute(old,.04);
   s.buffer=SB[k];s.playbackRate.value=2**((m-21-3*k)/12);g.gain.setValueAtTime(.62*q*SG[k]*(n.h?.8:1)*(n.t-P.bars[barAt(n.t)]<2e-3?1:.88),now);g.gain.setTargetAtTime(0,now+len,rel);
@@ -688,7 +720,7 @@ for(const c of VOL)$(c).addEventListener('input',e=>{S[c]=+e.target.value;save()
 $('slow').addEventListener('click',()=>speed(S.speed-5));$('fast').addEventListener('click',()=>speed(S.speed+5));$('pct').addEventListener('click',()=>speed(100));
 $('hands').addEventListener('click',()=>{S.hand={2:'0',0:'1',1:'2'}[S.hand];save();ui();rebuild()});
 $('micb').addEventListener('click',()=>{const w=S.mode==='wait';S.mode=w?'run':'wait';save();if(!w&&ons.length)t=ons.find(o=>o>=t-1e-3)??ons[0];stop();ui();tagKey='';if(w)say('');else listen()});$('tune').addEventListener('click',tuneUp);
-$('leftb').addEventListener('click',()=>{const e=S.left!=='easy';if(e&&!CH.length)return say('Je n’ai pas reconnu d’accords dans ce morceau : je ne peux pas simplifier la main gauche.');S.left=e?'easy':'full';save();ui();rebuild();if(S.mode!=='run'&&ons.length&&!lis)t=ons.find(o=>o>=t-1e-3)??ons[0];say(e?(P.song?'Un accord tenu à chaque changement.':'Main gauche simplifiée : un accord tenu.'):(P.song?'Accompagnement en rythme.':'Main gauche complète.'),3)});
+$('leftb').addEventListener('click',()=>{const e=S.left!=='easy';if(e&&!CH.length)return say('Je n’ai pas reconnu d’accords dans ce morceau : je ne peux pas simplifier la main gauche.');if(e)S.lg=S.left;S.left=e?'easy':S.lg||'arp';save();ui();rebuild();if(S.mode!=='run'&&ons.length&&!lis)t=ons.find(o=>o>=t-1e-3)??ons[0];say(e?(P.song?'Un accord tenu à chaque changement.':chord2(P.notes)?'Main gauche simplifiée : une seule note tenue.':'Main gauche simplifiée : un accord tenu.'):(P.song?'Accompagnement en rythme.':S.left==='arp'&&chord2(P.notes)?'Version ballade : arpèges à gauche.':'Main gauche complète.'),3)});
 $('viewb').addEventListener('click',()=>{S.fall=!S.fall;save();ui();rebuild()});
 $('loopb').addEventListener('click',()=>{lon=!lon;if(lon){const i=barAt(t>=P.end-.01?0:t);LP=[i,Math.min(i+1,P.bars.length-1)]}ui();zone()});
 $('keep').addEventListener('click',()=>{const q=rec(P.id);(q.pass??=[]).push([...LP]);keepPR();ui()});
