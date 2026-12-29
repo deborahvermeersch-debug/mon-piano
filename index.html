@@ -317,14 +317,15 @@ function tight(N){const G=new Map();for(const n of N){const k=n.h+':'+n.t.toFixe
       out.set(n,x)}}
   return out.size?N.map(n=>out.has(n)?out.get(n):n).filter(Boolean):N}
 // Deux accords plaqués en même temps, un à chaque main ?
+const rich=N=>{const G={};return N.some(n=>!n.h&&(G[n.t.toFixed(3)]=(G[n.t.toFixed(3)]||0)+1)>1)};
 const chord2=N=>{const G={};for(const n of N)(G[n.t.toFixed(3)]??=[new Set,new Set])[n.h?1:0].add(midi(n));return Object.values(G).some(g=>g[0].size>1&&g[1].size>1)};
 // Version ballade : ample à l'oreille, simple sous les doigts. On lit d'abord le caractère de chaque mesure d'après la main droite :
 // 2 = refrain (l'air y est écrit en accords), 1 = calme (la droite se tait ou tient), 0 = couplet
 const at=(n,m)=>({p:n.p+7*Math.round((m-midi(n))/12),a:n.a}),byT=N=>{const G={};for(const n of N)(G[n.t.toFixed(4)]??=[]).push(n);return Object.values(G).sort((a,b)=>a[0].t-b[0].t)};
 function moods(R){const bt=P.beat||1,K=byT(R),M=[];P.bars.forEach((a,i)=>{const z=P.bars[i+1]??P.end,g=K.filter(g=>g[0].t>=a-1e-3&&g[0].t<z-1e-3),grid=g.every(x=>{const q=(x[0].t-a)/bt*2;return Math.abs(q-Math.round(q))<.02});
   M.push(g.filter(x=>x.length>1).length>=3||!g.length&&M[i-1]===2?2:g.length<=3&&grid?1:0)});return M}
-// Main gauche : cinq marches (basse grave, quinte, octave, dixième, douzième), toujours sous les mêmes doigts 5 2 1 2 1.
-// Au refrain et dans les mesures calmes la vague monte et redescend, au couplet elle monte seulement, plus lente, là où l'air laisse de la place. Seulement des notes de l'accord entendues dans le morceau
+// Main gauche : une basse grave, puis une à trois notes de l'accord posées là où le chant tient ou se tait, jamais la même mesure deux fois de suite.
+// Seulement des notes entendues dans le morceau, une à la fois
 function broken(L,R,M){const bt=P.beat||1,sub=Math.abs(bt-1.5)<.01?3:2,st=bt/sub,K=byT(L);
   return K.flatMap((g,gi)=>{const c=[...new Map(g.map(n=>[midi(n),n])).values()].sort((a,b)=>midi(a)-midi(b));if(c.length<2)return g;
     const t0=c[0].t,t1=Math.min(Math.max(...c.map(n=>n.t+n.d)),K[gi+1]?.[0].t??1e9);let b=midi(c[0]);while(b>45)b-=12;while(b<33)b+=12;
@@ -333,11 +334,12 @@ function broken(L,R,M){const bt=P.beat||1,sub=Math.abs(bt-1.5)<.01?3:2,st=bt/sub
     const I=[...U.keys()].filter(x=>x),one=I.includes(7)?7:Math.max(...I.filter(x=>x>4&&x<10),-1)>0?Math.max(...I.filter(x=>x>4&&x<10)):Math.max(...I),S5=[b,b+one];
     for(let m=b+12;S5.length<5&&m<b+25;m++)if(U.has((m-b)%12))S5.push(m);
     const V=S5.map(m=>at(U.get((m-b)%12),m)),out=[],put=(i,x,y,k)=>out.push({...V[i],t:x,d:y-x,h:1,f:[5,2,1,2,1][i],v:i?(k===2?.52:.42):.8});
-    for(let a=t0;a<t1-1e-3;){const i=barAt(a),z=Math.min(t1,P.bars[i+1]??P.end),n=Math.max(1,Math.round((z-a)/st)),k=M[i],top=n>7?4:Math.min(4,n>>1),low=Math.min(...R.filter(q=>q.t<z-1e-3&&q.t+q.d>a+1e-3).map(midi),99);
-      let w=k&&n>4?[...Array(top+1).keys(),...Array.from({length:top-1},(_,j)=>top-1-j)]:[0,1,2,3,4];while(w.some(j=>S5[j]>=low&&j>1))w=w.map(j=>S5[j]>=low&&j>1?Math.max(1,j-2):j);
-      if(k||n<=4)for(let j=0;j<n;j++)put(w[j%w.length],a+j*st,j===n-1?z:a+(j+1)*st,k);
-      else{const on=[0,1,2,2+1/sub,3].map(x=>a+x*bt).filter(x=>x<z-1e-3);on.forEach((x,j)=>put(w[j],x,on[j+1]??z,k))}
-      a=z}
+    const RT=[...new Set(R.map(n=>+n.t.toFixed(3)))];
+    for(let a=t0;a<t1-1e-3;){const i=barAt(a),z=Math.min(t1,P.bars[i+1]??P.end),len=(z-a)/bt,k=M[i],low=Math.min(...R.filter(q=>q.t<z-1e-3&&q.t+q.d>a+1e-3).map(midi),99);
+      const slots=Array.from({length:Math.max(0,Math.round(len*sub)-1)},(_,j)=>(j+1)/sub),cost=(s,w)=>{const x=a+s*bt;return Math.abs(s-w)*.6+(RT.some(r=>Math.abs(r-x)>.02&&Math.abs(r-x)<.45*bt)?3:0)+(RT.some(r=>Math.abs(r-x)<.02)?.7:0)},
+        plan=len<1.5?[]:len<3?[len/2]:k===1?[[1,2,3],[.5,1,2]][i%2]:k===2?[[.5,1],[1,2],[1.5,2,3],[1,2]][i%4]:[[2],[1,2],[1.5,2.5],[2,2.5]][i%4],on=[0];
+      for(const w of plan){const c=slots.filter(s=>s>on.at(-1)+.4);if(c.length)on.push(c.reduce((x,y)=>cost(y,w)<cost(x,w)?y:x))}
+      const up=on.length===2?[0,3]:on.length===3?[0,1,3]:[0,1,2,3];on.forEach((s,j)=>{let r=up[j];while(r>1&&S5[r]>=low)r--;put(r,a+s*bt,on[j+1]===undefined?z:a+on[j+1]*bt,k);out.at(-1).f=[[5],[5,1],[5,2,1],[5,2,1,2]][on.length-1][j]});a=z}
     return out})}
 // Main droite : l'air entier et bien en avant. Couplet : une note dessous (sixte ou tierce) sur les temps et les notes longues. Refrain : sous chaque note. Dernier refrain : en octaves
 function light(R,M){const bt=P.beat||1,K=byT(R),fin=P.end*.91;
@@ -348,7 +350,7 @@ function light(R,M){const bt=P.beat||1,K=byT(R),fin=P.end*.91;
     if(!k&&top.d<.75*bt-1e-3&&Math.min(off,1-off)>.02)return [top];
     const best=[8,9,3,4,7,6,5].map(x=>c.find(n=>w(n)===x)).find(Boolean);return best?[top,under(best)]:[top]})}
 function rebuild(){CH=chordsOf();let PN=S.span==='small'?tight(P.notes):P.notes;const duo=chord2(P.notes);if(S.left==='arp'&&duo){const R=P.notes.filter(n=>!n.h),M=moods(R),D=S.span==='small'?light(R,M):R;PN=[...D,...broken(P.notes.filter(n=>n.h),D,M)]}if(S.kind==='simple')CH=CH.map(c=>({...c,b:c.n.split('/')[1],n:plain(c.n)}));
-  Q=P.song?accomp():!easy()&&P.arp?[...PN,...CH.flatMap(arp)]:easy()?[...PN.filter(n=>n.h===0),...CH.flatMap((c,ci)=>tones(c.n).slice(0,duo?1:9).map(x=>({...x,t:c.t,d:c.d,h:1,ci})))]:PN;
+  Q=P.song?accomp():!easy()&&P.arp?[...PN,...CH.flatMap(arp)]:easy()?[...PN.filter(n=>n.h===0),...CH.flatMap((c,ci)=>tones(c.n).slice(0,rich(P.notes)?1:9).map(x=>({...x,t:c.t,d:c.d,h:1,ci})))]:PN;
   fingers();PED=S.pedal?pedals():[];$('ped').hidden=!PED.length;$('pedby').textContent=P.ped?.length?'Pour ce morceau : d’après la partition.':'Pour ce morceau : proposition d’après les accords, ton oreille décide.';
   const bt=P.beat||1,num=P.num||4;beats=[];P.bars.forEach((a,i)=>{const len=(P.bars[i+1]??P.end)-a,off=i===0&&len<bt*num-1e-3?num-Math.round(len/bt):0;for(let k=0;k*bt<len-1e-3;k++)beats.push({t:a+k*bt,k:k+1+off})});
   $('tags').classList.toggle('two',CH.length>0&&(S.chords||easy()));
@@ -389,6 +391,7 @@ function drawScore(){
       d+=(joint?'':`M${x} ${yy-10}V${yy}`)+`${joint?`M${x} ${yy-11}L${x+7} ${yy}`:''}H${next?e-7:e-3}`+(next?`L${e} ${yy-11}`:`V${yy-10}`)});
     back+=`<path d="${d}" fill="none" stroke="#6b3fa0" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`}
   if(top0)ch=CH.map(c=>`<text x="${X(c.t)-22}" y="29" style="font-size:32px;font-weight:800;fill:#0f5c9c">${esc(c.n)}</text>`).join('');
+  if(P.say)ch+=P.say.map(([a,w])=>{const c=top0&&CH.find(c=>Math.abs(c.t-a)<.02),bar=P.bars.some(b=>Math.abs(b-a)<.02);return `<text x="${X(a)-22+(top0?c?wide(c.n,32)+18:0:bar?70:0)}" y="${top0?27:H-5}" style="font-size:${top0?21:16}px;font-weight:700;font-style:italic;fill:#8f0f22">${esc(w)}</text>`}).join('');
   const seen={},rank={},parts=[],size=V==='C'?23:19,hh=V==='C'?24:15;
   const sorted=N.map((n,i)=>[n,i]).filter(q=>q[0].ci===undefined).sort((a,b)=>a[0].t-b[0].t||b[0].p-a[0].p);
   for(const [n,i] of sorted){
@@ -511,8 +514,9 @@ function audio(){if(!wake||wake.released)awake();if(!ac){try{ac=new (window.Audi
     bus=ac.createGain();bus.connect(out);const n=Math.round(ac.sampleRate*1.3),b=ac.createBuffer(2,n,ac.sampleRate),cv=ac.createConvolver(),w=ac.createGain();for(let k=0;k<2;k++){const y=b.getChannelData(k);let l=0;for(let j=0;j<n;j++){l+=.35*(Math.random()*2-1-l);y[j]=l*Math.exp(-5*j/n)}}
     cv.buffer=b;w.gain.value=.16;bus.connect(cv).connect(w).connect(out)}catch{return}}if(ac.state==='suspended')ac.resume().catch(()=>{})}
 const mute=(v,k)=>{const now=ac.currentTime;v.g.gain.cancelScheduledValues(now);v.g.gain.setTargetAtTime(0,now,k);try{v.s.stop(now+k*8)}catch{}},hush=()=>{VO.forEach(v=>mute(v,.07));VO.clear()};
+const pace=v=>P.tm?P.tm.findLast(x=>x[0]<=v+1e-3)?.[1]||1:1;
 function ring(n){
-  const q=(n.h?S.vl:S.vr)/100*(n.v||1);if(!q||!ac)return;const m=midi(n),now=ac.currentTime+.005,pd=pedAt(n.t),sec=Math.max(n.d,pd?pd[1]-n.t:0)*60/(P.bpm*S.speed/100);
+  const q=(n.h?S.vl:S.vr)/100*(n.v||1);if(!q||!ac)return;const m=midi(n),now=ac.currentTime+.005+(n.r||0)*.075,pd=pedAt(n.t),sec=Math.max(n.d,pd?pd[1]-n.t:0)*60/(P.bpm*pace(n.t)*S.speed/100);
   let k=-1;SB.forEach((b,i)=>{const d=Math.abs(21+3*i-m);if(d<10&&(k<0||d<Math.abs(21+3*k-m)))k=i});if(k<0)return synth(m,q,now,sec);
   const s=ac.createBufferSource(),g=ac.createGain(),len=Math.min(6.5,Math.max(.22,sec)),rel=m>88?.35:.1,v={s,g},old=VO.get(m);if(old)mute(old,.04);
   s.buffer=SB[k];s.playbackRate.value=2**((m-21-3*k)/12);g.gain.setValueAtTime(.62*q*SG[k]*(n.h?.8:1)*(n.t-P.bars[barAt(n.t)]<2e-3?1:.88),now);g.gain.setTargetAtTime(0,now+len,rel);
@@ -677,7 +681,7 @@ function frame(now){
   if(lis||tun)hearing(now);
   if(cnt&&now>=cnt.at){if(cnt.k>=(P.num||4))begin();else{cnt.k++;cnt.at=Math.max(cnt.at,now-50)+(P.beat||1)*6e6/(P.bpm*S.speed);$('cnt').innerHTML=`<b>${cnt.k}</b>`;tick(cnt.k===1,S.vm?S.vm/100:.6)}}
   if(playing){
-    const dt=Math.min(.1,(now-last)/1000)*P.bpm*S.speed/6000,a=t;last=now;t+=dt;const L=loop(),end=L?L[1]:P.end;
+    const dt=Math.min(.1,(now-last)/1000)*P.bpm*pace(t)*S.speed/6000,a=t;last=now;t+=dt;const L=loop(),end=L?L[1]:P.end;
     ringAt(a+1e-3,Math.min(t,end-1e-3)+1e-3);
     if(t>=end){if(L){t=L[0];if(S.ramp&&S.speed<100)speed(S.speed+5);ringAt(t-1e-3,t+1e-3)}else{t=P.end;playing=false;halt()}}
     shown=t;
@@ -720,7 +724,7 @@ for(const c of VOL)$(c).addEventListener('input',e=>{S[c]=+e.target.value;save()
 $('slow').addEventListener('click',()=>speed(S.speed-5));$('fast').addEventListener('click',()=>speed(S.speed+5));$('pct').addEventListener('click',()=>speed(100));
 $('hands').addEventListener('click',()=>{S.hand={2:'0',0:'1',1:'2'}[S.hand];save();ui();rebuild()});
 $('micb').addEventListener('click',()=>{const w=S.mode==='wait';S.mode=w?'run':'wait';save();if(!w&&ons.length)t=ons.find(o=>o>=t-1e-3)??ons[0];stop();ui();tagKey='';if(w)say('');else listen()});$('tune').addEventListener('click',tuneUp);
-$('leftb').addEventListener('click',()=>{const e=S.left!=='easy';if(e&&!CH.length)return say('Je n’ai pas reconnu d’accords dans ce morceau : je ne peux pas simplifier la main gauche.');if(e)S.lg=S.left;S.left=e?'easy':S.lg||'arp';save();ui();rebuild();if(S.mode!=='run'&&ons.length&&!lis)t=ons.find(o=>o>=t-1e-3)??ons[0];say(e?(P.song?'Un accord tenu à chaque changement.':chord2(P.notes)?'Main gauche simplifiée : une seule note tenue.':'Main gauche simplifiée : un accord tenu.'):(P.song?'Accompagnement en rythme.':S.left==='arp'&&chord2(P.notes)?'Version ballade : arpèges à gauche.':'Main gauche complète.'),3)});
+$('leftb').addEventListener('click',()=>{const e=S.left!=='easy';if(e&&!CH.length)return say('Je n’ai pas reconnu d’accords dans ce morceau : je ne peux pas simplifier la main gauche.');if(e)S.lg=S.left;S.left=e?'easy':S.lg||'arp';save();ui();rebuild();if(S.mode!=='run'&&ons.length&&!lis)t=ons.find(o=>o>=t-1e-3)??ons[0];say(e?(P.song?'Un accord tenu à chaque changement.':rich(P.notes)?'Main gauche simplifiée : une seule note tenue.':'Main gauche simplifiée : un accord tenu.'):(P.song?'Accompagnement en rythme.':S.left==='arp'&&chord2(P.notes)?'Version ballade : arpèges à gauche.':'Main gauche complète.'),3)});
 $('viewb').addEventListener('click',()=>{S.fall=!S.fall;save();ui();rebuild()});
 $('loopb').addEventListener('click',()=>{lon=!lon;if(lon){const i=barAt(t>=P.end-.01?0:t);LP=[i,Math.min(i+1,P.bars.length-1)]}ui();zone()});
 $('keep').addEventListener('click',()=>{const q=rec(P.id);(q.pass??=[]).push([...LP]);keepPR();ui()});
@@ -812,31 +816,32 @@ function parseXML(txt,fname){
   if(doc.querySelector('parsererror')||root.tagName!=='score-partwise')throw Error('format');
   const kid=(e,n)=>[...e.children].find(c=>c.tagName===n),val=(e,n,d)=>{const k=e&&kid(e,n),x=k?parseFloat(k.textContent):NaN;return isNaN(x)?d:x};
   const all=[...root.children].filter(c=>c.tagName==='part'),grand=all.find(p=>[...p.querySelectorAll('staves')].some(s=>+s.textContent>=2)),parts=grand?[grand]:all.slice(0,2);
-  const notes=[],chords=[],bars=[],pd=[];let end=0;const ti=root.querySelector('time'),num=Math.max(1,parseInt(ti?.querySelector('beats')?.textContent)||4),beat=4/(parseInt(ti?.querySelector('beat-type')?.textContent)||4);
+  const notes=[],chords=[],bars=[],pd=[],tm=[],say=[];let end=0;const ti=root.querySelector('time'),num=Math.max(1,parseInt(ti?.querySelector('beats')?.textContent)||4),beat=4/(parseInt(ti?.querySelector('beat-type')?.textContent)||4);
   parts.forEach((part,pi)=>{let div=1,start=0;
     [...part.children].filter(c=>c.tagName==='measure').forEach((me,mi)=>{
       let cur=0,max=0,prev=0;if(!pi)bars.push(start);else start=bars[mi]??start;
       for(const c of me.children){const dur=val(c,'duration',0)/div;
         if(c.tagName==='attributes')div=val(c,'divisions',div)||div;
         else if(c.tagName==='backup')cur-=dur;else if(c.tagName==='forward')cur+=dur;
-        else if(c.tagName==='direction'){const q=c.querySelector('pedal')?.getAttribute('type');if(q)pd.push([start+cur+val(c,'offset',0)/div,q])}
+        else if(c.tagName==='direction'){const q=c.querySelector('pedal')?.getAttribute('type');if(q)pd.push([start+cur+val(c,'offset',0)/div,q]);const w=c.querySelector('words')?.textContent.trim(),s=parseFloat(c.querySelector('sound[tempo]')?.getAttribute('tempo'));if(!pi&&w&&w.length<60)say.push([start+cur,w]);if(!pi&&s>10)tm.push([start+cur,s])}
         else if(c.tagName==='harmony'&&!pi){const r=kid(c,'root'),k=kid(c,'kind');if(r){const mp={major:'',minor:'m',dominant:'7','major-seventh':'maj7','minor-seventh':'m7',diminished:'dim',augmented:'aug','suspended-fourth':'sus4','suspended-second':'sus2'};
           chords.push({t:start+cur,n:(kid(r,'root-step')?.textContent||'')+({1:'♯','-1':'♭'}[val(r,'root-alter',0)]||'')+(k?.getAttribute('text')??mp[k?.textContent]??'')})}}
         else if(c.tagName==='note'){
           if(kid(c,'grace')||kid(c,'cue'))continue;const ch=!!kid(c,'chord'),at=ch?prev:cur,pit=kid(c,'pitch');
-          if(pit){const n={t:+(start+at).toFixed(5),d:dur,p:val(pit,'octave',4)*7+'CDEFGAB'.indexOf(kid(pit,'step').textContent.trim()),a:Math.round(val(pit,'alter',0)),h:grand?Math.min(1,val(c,'staff',1)-1):pi};const fg=parseInt(c.querySelector('fingering')?.textContent);if(fg>=1&&fg<=5)n.f=fg;
+          if(pit){const n={t:+(start+at).toFixed(5),d:dur,p:val(pit,'octave',4)*7+'CDEFGAB'.indexOf(kid(pit,'step').textContent.trim()),a:Math.round(val(pit,'alter',0)),h:grand?Math.min(1,val(c,'staff',1)-1):pi};const fg=parseInt(c.querySelector('fingering')?.textContent);if(fg>=1&&fg<=5)n.f=fg;const vv=parseFloat(c.getAttribute('dynamics'));if(vv>0)n.v=Math.min(1.8,vv/100);if(c.querySelector('arpeggiate'))n.r=1;
             const ties=[...c.children].filter(x=>x.tagName==='tie').map(x=>x.getAttribute('type'));
             const from=ties.includes('stop')&&notes.findLast(q=>q.tie&&q.h===n.h&&midi(q)===midi(n)&&Math.abs(q.t+q.d-n.t)<.01);
             if(from){from.d+=n.d;from.tie=ties.includes('start')}else{n.tie=ties.includes('start');notes.push(n)}}
           if(!ch){prev=cur;cur+=dur}}
         max=Math.max(max,cur)}
       start+=max;end=Math.max(end,start)})});
-  if(!notes.length)throw Error('notes');notes.forEach(n=>delete n.tie);
+  if(!notes.length)throw Error('notes');notes.forEach(n=>{delete n.tie;if(n.r)n.r=notes.filter(o=>o.r&&o.h===n.h&&Math.abs(o.t-n.t)<1e-3&&midi(o)<midi(n)).length||.01});
   const ped=[];let dn=null;for(const [x,q] of pd.sort((a,b)=>a[0]-b[0])){if(dn!==null&&x>dn+1e-3&&/start|stop|change/.test(q)){ped.push([dn,x]);dn=null}if(/start|change/.test(q))dn=x;else if(q==='stop')dn=null}if(dn!==null)ped.push([dn,end]);
   const title=(root.querySelector('work-title')||root.querySelector('movement-title'))?.textContent.trim()||fname.replace(/\.[^.]+$/,'');
   const by=(root.querySelector('creator[type=composer]')?.textContent||'').trim().split('\n')[0].slice(0,50);
   const words=lyrics(all,bars);
-  return {...(words.length?{words}:{}),id:'m'+Date.now(),title:title.slice(0,80),by,bpm:Math.max(30,Math.min(240,parseFloat(root.querySelector('sound[tempo]')?.getAttribute('tempo'))||80)),beat,num,bars,end,notes,chords,ped};
+  const bp=tm[0]?.[1],speeds=bp&&tm.some(x=>Math.abs(x[1]-bp)>.5)?tm.map(([a,b])=>[a,+(Math.max(.3,Math.min(2,b/bp))).toFixed(3)]):null;
+  return {...(words.length?{words}:{}),...(speeds?{tm:speeds}:{}),...(say.length?{say}:{}),id:'m'+Date.now(),title:title.slice(0,80),by,bpm:Math.max(30,Math.min(240,parseFloat(root.querySelector('sound[tempo]')?.getAttribute('tempo'))||80)),beat,num,bars,end,notes,chords,ped};
 }
 async function add(f){
   if(!f)return;$('msg').textContent='Lecture en cours…';
