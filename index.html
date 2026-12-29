@@ -489,16 +489,32 @@ function start(){
   if(S.count){cnt={k:0,at:performance.now()};face()}else begin();
 }
 function begin(){cnt=null;$('cnt').innerHTML='';playing=true;face();last=performance.now();ringAt(t-1e-3,t+1e-3)}
-// Oreille : reconnaît au micro les notes attendues (elle vérifie, elle ne devine pas tout le morceau)
+// Oreille : une note ne compte que si une touche vient d'être frappée. Ce qui résonne encore (pédale, cordes, micro qui remonte) ne fait jamais avancer.
 function Ear(sr,tune=0){
-  const N=8192,hz=sr/N,B=Math.min(N/2-2,Math.ceil(6200/hz)),win=new Float32Array(N),rev=new Uint16Array(N),co=new Float32Array(N/2),si=new Float32Array(N/2),re=new Float32Array(N),im=new Float32Array(N);
-  for(let i=0;i<N;i++){win[i]=(1-Math.cos(2*Math.PI*i/N))/N;let r=0;for(let b=0;b<13;b++)if(i>>b&1)r|=1<<(12-b);rev[i]=r}
-  for(let i=0;i<N/2;i++){co[i]=Math.cos(2*Math.PI*i/N);si[i]=-Math.sin(2*Math.PI*i/N)}
-  let hist=[],pk=[],top=0,floor=1e-6,loud=0,level=0,run={},last={},cur=[],ca=new Set(),old=[],until=0,got=new Map(),again=false,hits=0,hitAt=-9,env=[],struck=-9,stepAt=0,pushed=0;
-  function spec(buf){
-    let e=0;for(let i=0;i<N;i++){const j=rev[i];re[j]=buf[i]*win[i];im[j]=0;if(i>N-2048)e+=buf[i]*buf[i]}level=Math.sqrt(e/2048);
-    for(let s=2;s<=N;s*=2){const h=s/2,q=N/s;for(let i=0;i<N;i+=s)for(let j=0,k=0;j<h;j++,k+=q){const a=i+j,b=a+h,x=re[b]*co[k]-im[b]*si[k],y=re[b]*si[k]+im[b]*co[k];re[b]=re[a]-x;im[b]=im[a]-y;re[a]+=x;im[a]+=y}}
-    const m=new Float32Array(B+2);for(let i=0;i<B+2;i++)m[i]=Math.hypot(re[i],im[i]);return m}
+  const N=8192,hz=sr/N,B=Math.min(N/2-2,Math.ceil(6200/hz));
+  // Spectre d'une tranche de n échantillons
+  function slice(n){
+    const w=new Float32Array(n),rev=new Uint16Array(n),co=new Float32Array(n/2),si=new Float32Array(n/2),re=new Float32Array(n),im=new Float32Array(n),Z=Math.log2(n);
+    for(let i=0;i<n;i++){w[i]=(1-Math.cos(2*Math.PI*i/n))/n;let r=0;for(let b=0;b<Z;b++)if(i>>b&1)r|=1<<(Z-1-b);rev[i]=r}
+    for(let i=0;i<n/2;i++){co[i]=Math.cos(2*Math.PI*i/n);si[i]=-Math.sin(2*Math.PI*i/n)}
+    return (buf,at,k0,k1)=>{
+      for(let i=0;i<n;i++){const j=rev[i];re[j]=buf[at+i]*w[i];im[j]=0}
+      for(let s=2;s<=n;s*=2){const h=s/2,q=n/s;for(let i=0;i<n;i+=s)for(let j=0,k=0;j<h;j++,k+=q){const a=i+j,b=a+h,x=re[b]*co[k]-im[b]*si[k],y=re[b]*si[k]+im[b]*co[k];re[b]=re[a]-x;im[b]=im[a]-y;re[a]+=x;im[a]+=y}}
+      const m=new Float32Array(k1-k0);for(let k=k0;k<k1;k++)m[k-k0]=Math.hypot(re[k],im[k]);return m}}
+  const long=slice(N),n2=2048,court=slice(n2),hop=Math.round(.0107*sr),K0=Math.ceil(110*n2/sr),K1=Math.floor(5200*n2/sr);
+  let hist=[],pk=[],top=0,floor=1e-6,loud=0,level=0,cur=[],ca=new Set(),hand={},got=new Map(),flou=new Set(),hits=0,F=[],fl=[],hiss=0,crest=0,pushed=0,struck=-9,blows=[],minAt=-9,from=-9,last=-9,flow=-9;
+  // Coup de marteau : le son monte d'un coup, sur plusieurs hauteurs à la fois
+  function hammer(buf,now){
+    const k=Math.max(1,Math.min(8,Math.round((pushed?now-pushed:.03)*sr/hop)));pushed=now;
+    for(let q=k-1;q>=0;q--){const m=court(buf,N-n2-q*hop,K0,K1),t=now-q*hop/sr,z=Float32Array.from(m).sort()[m.length>>2]**2*2.4;hiss=hiss?Math.min(hiss*1.01,Math.max(z,hiss*.8)):z;
+      crest=Math.max(crest*.97,Math.max(...m)**2);const e=hiss*10+crest*1e-4+1e-13,L=m.map(x=>Math.log10(x*x+e)),R=F[F.length-3];let f=0;const D=new Float32Array(L.length);if(R)for(let i=1;i<L.length-1;i++){const d=L[i]-Math.max(R[i-1],R[i],R[i+1])-.12;if(d>0)f+=D[i]=d}
+      F.push(L);if(F.length>4)F.shift();const s=fl.slice(-28).sort((a,b)=>a-b),mid=s.length>13?s[s.length>>1]:0;
+      if(R&&f>2.2+mid*2.8&&f>(fl.at(-1)||0)*1.25&&t-struck>.085){struck=t;blows.push({t,R:null,f:0,D:new Float32Array(L.length)})}
+      const b=blows.at(-1);if(b&&t-b.t<.05){b.f=Math.max(b.f,f/(2.2+mid*2.8));for(let i=0;i<D.length;i++)if(D[i]>b.D[i])b.D[i]=D[i]}
+      fl.push(f);if(fl.length>40)fl.shift()}
+    blows=blows.filter(b=>now-b.t<.5)}
+  // Ce qui sonnait juste avant la frappe
+  function before(b){const H=hist.filter(h=>h.t<=b.t-.008&&h.t>b.t-.24);if(!H.length)return null;const R=Float32Array.from(H[0].m);for(const h of H)for(let i=0;i<R.length;i++)if(h.m[i]>R[i])R[i]=h.m[i];return R}
   function peaks(m,ref){
     pk=[];top=0;floor=Float32Array.from(m.subarray(Math.round(60/hz),B)).sort()[Math.round((B-60/hz)*.4)]||1e-6;
     for(let i=2;i<B;i++)if(m[i]>m[i-1]&&m[i]>=m[i+1]&&m[i]>floor*3){
@@ -506,47 +522,61 @@ function Ear(sr,tune=0){
       pk.push({f,m:m[i],d});if(d>top)top=d}}
   const freq=m=>440*2**((m-69)/12+tune/1200),part=(m,h)=>freq(m)*h*Math.sqrt(1+4e-4*h*h),wide=(f,c)=>Math.max(f*(2**(c/1200)-1),hz*.35);
   const near=(f,c=45)=>{let b=null;const w=wide(f,c);for(const p of pk)if(Math.abs(p.f-f)<w&&(!b||p.m>b.m))b=p;return b};
-  // Un partiel est-il déjà expliqué par une de ces notes ?
-  const by=(f,L)=>L.some(x=>{const h=Math.round(f/freq(x));return h>0&&h<10&&Math.abs(part(x,h)-f)<wide(f,40)});
-  // Partiel vraiment nouveau, et pas l'éclaboussure d'une touche voisine plus forte
-  const fr=(p,L)=>{if(!p||p.d<.3*p.m||p.m<floor*5||p.d<top*.03)return false;for(const q of pk)if(q!==p&&q.d*.4>p.d&&Math.abs(q.f-p.f)<Math.max(p.f*.2,hz*3.2)&&!by(q.f,L))return false;return true};
-  function hit(m,now){
-    const F=[],f=freq(m),L=[...ca].filter(x=>x!==m),o=now<until?old:[],P=h=>{const p=near(part(m,h));return p&&!(o.length&&by(p.f,o))&&fr(p,L)?p:null};
-    if(m>=52){const a=P(1);if(!a)return null;const b=near(part(m,2));if(b&&a.m<b.m*.04)return null;F[1]=a.f}
-    else{let c=0,odd=0,low=0;for(let h=1;h<=8;h++){const p=P(h);if(!p)continue;F[h]=p.f;c++;if(h%2)odd++;if(h<4)low++}if(c<4||odd<2||!low)return null}
-    for(const [s,q] of [[12,2],[19,3],[24,4],[28,5]]){if(ca.has(m-s)||m-s<21)continue;let c=0,n=0;
-      for(let j=1;j<=2*q+1&&n<2;j++){if(j%q===0||f*j/q<115)continue;n++;const g=part(m-s,j);if(by(g,[...ca]))continue;const p=near(g);if(p&&fr(p,L)&&p.m>.1*(near(f)?.m||0))c++}
-      if(n&&c===n)return null}
-    return F}
-  // Une corde garde sa hauteur d'une image à l'autre, une voix glisse
-  // Choc du marteau : l'énergie aiguë bondit d'un coup
-  function hammer(buf,now){
-    const n=Math.min(N>>1,Math.round(Math.min(.12,pushed?now-pushed:.033)*sr)),k=Math.max(1,Math.round(n/384)),L=Math.floor(n/k);pushed=now;
-    for(let q=0;q<k;q++){let e=0;const a=N-(k-q)*L;for(let i=a;i<a+L;i++){const d=buf[i]-2*buf[i-1]+buf[i-2];e+=d*d}
-      e/=L;const at=now-(k-q)*L/sr,P=env.slice(-9),av=P.reduce((x,y)=>x+y,0)/(P.length||1);if(P.length>8&&e>av*2.6&&e>2e-9&&at-struck>.09)struck=at;env.push(e)}
-    if(env.length>40)env=env.slice(-20)}
-  // Même touche rejouée tout de suite : un choc, la note sonne fort, et rien d'autre de nouveau
-  function again1(m,now){
-    if(!old.includes(m)||struck<stepAt+.02||now-struck<.07||now-struck>.2)return false;
-    const f=near(part(m,m<52?2:1));if(!f||f.m<floor*8)return false;const L=[...ca,...old];
-    const o=near(part(m,m<52?4:2));if(o&&o.d>.4*o.m&&f.d<.1*f.m&&o.m>f.m*.15)return false;
-    for(const p of pk)if(p.d>.3*p.m&&p.d>f.m*.16&&p.m>floor*6&&!by(p.f,L))return false;return true}
-  function mark(m,now){if(again1(m,now)){last[m]??=struck;return}const r=run[m]??={n:0,at:0,seen:-9},F=hit(m,now);if(!F)return;
-    let c=0,k=0;if(r.F)F.forEach((f,h)=>{if(r.F[h]){k++;if(Math.abs(1200*Math.log2(f/r.F[h]))<Math.max(9,1200*Math.log2(1+hz*.12/f)))c++}});
-    if(now-r.seen>.12||c<k*.6||!k){r.n=0;r.at=now}r.seen=now;r.F=F;if(++r.n===2)last[m]=r.at}
+  // Quel partiel d'une de ces notes tombe ici ?
+  const rank=(f,x)=>{const h=Math.round(f/freq(x));return h>0&&h<(x<60?17:11)&&Math.abs(part(x,h)-f)<wide(f,40)?h:0},by=(f,L)=>L.some(x=>rank(f,x));
+  // Éclaboussure d'une touche voisine plus forte
+  const splash=(p,L)=>pk.some(q=>q!==p&&q.d*.4>p.d&&Math.abs(q.f-p.f)<Math.max(p.f*.2,hz*3.2)&&!by(q.f,L));
+  const fresh=(p,L)=>!!p&&p.d>=.3*p.m&&p.m>floor*5&&p.d>top*.03&&!splash(p,L);
+  // Force habituelle du partiel h d'une note
+  const fade=(m,h)=>10**(-(h-1)*(m<54?3.5:m<64?5:m<72?10:18)/20);
+  // Part de la montée qui tombe pile sur les hauteurs de la note, comparée au hasard (1 = hasard)
+  function share(m,b){let a=0,n=0,s=0;for(const d of b.D)s+=d;const on=new Uint8Array(b.D.length);for(let h=1;h<=8;h++){const c=part(m,h)*n2/sr-K0;for(let i=Math.round(c)-1;i<=Math.round(c)+1;i++)if(i>=0&&i<on.length)on[i]=1}for(let i=0;i<on.length;i++)if(on[i]){n++;a+=b.D[i]}return s&&n?a/s/(n/on.length):0}
+  // Saut moyen des harmoniques de la note par rapport à l'instant d'avant la frappe (en doublements)
+  function lift(m,b){const Z=hist.findLast(h=>h.t<=b.t-.008);if(!Z)return 0;const g=(M,f)=>{const i=Math.round(f/hz);return Math.max(M[i-1],M[i],M[i+1])},M=hist.at(-1).m;let s=0,n=0;for(let h=1;h<=5&&part(m,h)<5500;h++){const f=part(m,h),x=Math.max(g(M,f),floor*3),y=Math.max(g(Z.m,f),floor*3);if(x>floor*6||y>floor*6){s+=Math.max(-1,Math.min(2,Math.log2(x/y)));n++}}return n?s/n:0}
+  // Combien de fois la note dépasse ce que les autres notes expliquent déjà
+  function excess(m,P,L){let b=0;for(let h=1;h<=4;h++){const q=P[h];if(!q||q.p.d<.2*q.p.m)continue;let e=top*.04;for(const y of L){const k=rank(part(m,h),y),z=k&&near(part(y,1));if(z&&(y<m||h>1))e=Math.hypot(e,Math.max(0,z.d)*fade(y,k))}b=Math.max(b,q.p.d/e)}return b}
+  // 2 : note sûre, 1 : possible mais cachée derrière une autre, 0 : pas entendue
+  function hear(m,wrong,blow){
+    const up=lift(m,blow),solo=cur.length===1&&m>51;if(up<(m<52?.2:.4)&&!solo)return 0;
+    const f=freq(m),L=[...ca].filter(x=>x!==m),P=[];for(let h=1;h<=8&&part(m,h)<6000;h++){const p=near(part(m,h));P[h]=p&&p.m>floor*5?{p,own:!by(part(m,h),L)}:null}
+    const clear=()=>excess(m,P,L)>=(m<60?5:2.4)/(hits>1?2:1)?2:1;
+    if(m>=52){
+      const a=P[1]?.p;if(!a)return 0;
+      if(fresh(a,L)&&up>=.4){
+        const b=P[2];if(b&&b.own&&b.p.d*(m<60?.08:.2)>a.d)return 0;
+        for(const [s,q] of [[12,2],[19,3],[24,4],[28,5]]){if(ca.has(m-s)||m-s<21)continue;let c=0,n=0;
+          for(let j=1;j<=2*q+1&&n<2;j++){if(j%q===0||f*j/q<115)continue;n++;const g=part(m-s,j);if(by(g,[...ca]))continue;const p=near(g);if(p&&fresh(p,L)&&p.m>.1*a.m)c++}
+          if(n&&c===n)return 0}
+        if(wrong>a.d*1.5)return 0;
+        if(P[1].own)return 2;
+        return clear()}
+      // Touche rejouée alors qu'elle sonnait encore
+      const again=P.filter(q=>q&&q.p.d>.2*q.p.m&&q.p.d>top*.03);
+      if(cur.length===1)return wrong<a.m*.25&&a.m>floor*8&&a.m>loud*.02&&Math.log2(share(m,blow)+.05)+1.2*up+.35*Math.log2(blow.f+.01)>(blow.t<flow?blow.f>6&&blow.t<from+.38?-2:1.1:hits>2?1.2:1.6)?2:0;
+      if(wrong>top*.35||wrong>a.m*.4)return 0;
+      return again.length?clear():0}
+    let c=0,odd=0,low=0,mine=0;for(let h=1;h<=8;h++){const q=P[h];if(!q||!(fresh(q.p,L)||q.p.d>.2*q.p.m&&q.p.d>top*.05))continue;c++;if(h%2)odd++;if(h<4)low++;if(q.own)mine++}
+    if(c<3||!odd||!low||wrong>top*.8)return 0;return mine?clear():1}
   return {
     N,get level(){return level},get got(){return got},get hits(){return hits},set tune(v){tune=v},
-    // Nouvelle étape : notes à entendre, notes permises
-    step(c,ok,now=0){old=[...ca];until=now+.15;stepAt=now;cur=c;ca=new Set(ok);run={};last={};got=new Map();again=false;hits=0},
+    // Nouvelle étape : notes à entendre, notes permises, écart avec l'étape d'avant (secondes, à la vitesse du morceau), main de chaque note
+    step(c,ok,now=0,gap=0,g={}){const on=now-last<.6&&got.size>0;from=on?last:now-.02;minAt=on?last+Math.max(.12,Math.min(.25,gap*.7)):now-.02;flow=on?last+Math.max(.8,gap*2.6):-9;cur=c;ca=new Set(ok);hand=g;got=new Map();flou=new Set();hits=0;for(const b of blows)b.run={}},
     push(buf,now){
-      hammer(buf,now);const m=spec(buf),H=hist.filter(h=>now-h.t>=.095&&now-h.t<.27),ref=H.length>0;let R=null;if(ref){R=Float32Array.from(H[0].m);for(const h of H)for(let i=0;i<R.length;i++)if(h.m[i]>R[i])R[i]=h.m[i]}peaks(m,R);hist.push({t:now,m});if(hist.length>12)hist.shift();
-      if(!ref)return {got,done:false};
-      loud=Math.max(loud*.999,top);if(top>loud*.15&&top>floor*10&&top>2e-5&&now-hitAt>.35){hits++;hitAt=now}if(top>floor*8&&top>loud*.03&&top>2e-5||now-struck<.2)for(const x of cur)mark(x,now);
-      for(const x of cur)if(last[x]){if(got.has(x)&&last[x]-got.get(x)>.6)again=true;if(!got.has(x))got.set(x,last[x])}
-      const k=cur.length,miss=k-got.size,done=k>0&&(miss===0||miss===1&&k>2||again&&miss<=k/2);
-      return {got,done}},
+      const m=long(buf,0,0,B+2);let e=0;for(let i=N-2048;i<N;i++)e+=buf[i]*buf[i];level=Math.sqrt(e/2048);hammer(buf,now);
+      for(const b of blows){if(b.t<minAt&&!(b.t>last+.13&&b.t>from&&b.f>5)||now-b.t<.05)continue;if(!b.R){b.R=before(b);if(!b.R)continue;hits++}
+        peaks(m,b.R);loud=Math.max(loud*.998,top);
+        // À l'arrêt, un petit bruit (pédale, chaise, voix au loin) est trop faible à côté de tes frappes
+        if(loud<2e-5||b.f<1.45&&top<loud*.3||b.t>flow&&top<loud*.08||cur.length>1&&(top<floor*6||top<loud*.02))continue;
+        let wrong=0;const all=[...ca];for(const p of pk)if(p.f>115&&p.d>.3*p.m&&p.d>wrong&&p.m>floor*6&&!by(p.f,all)&&!pk.some(q=>q!==p&&q.d*.3>p.d&&Math.abs(q.f-p.f)<Math.max(p.f*.12,hz*3.2)))wrong=p.d;
+        b.run??={};for(const x of cur){const s=hear(x,wrong,b),r=b.run[x]??=[0,0,0],p=near(part(x,x<52?2:1)),same=!p||!r[2]||Math.abs(1200*Math.log2(p.f/r[2]))<Math.max(9,1200*Math.log2(1+hz*.12/p.f));r[2]=p?.f||0;
+          r[0]=s>0?(same?r[0]:0)+1:0;r[1]=s>1?(same?r[1]:0)+1:0;if(r[1]>1){if(!got.has(x)||b.t>got.get(x)+1)got.set(x,b.t);last=Math.max(last,b.t)}else if(r[0]>1)flou.add(x)}}
+      hist.push({t:now,m});if(hist.length>30)hist.shift();
+      for(const [x,t] of got)if(last-t>1.5)got.delete(x);
+      const sure=x=>cur.some(y=>got.has(y)&&hand[y]===hand[x]),miss=cur.filter(x=>!got.has(x)&&!(flou.has(x)&&(sure(x)||hits>2)));
+      const done=cur.length>0&&got.size+flou.size>0&&(!miss.length||miss.length===1&&cur.length>2&&sure(miss[0]));
+      if(done)last=Math.max(last,...blows.map(b=>b.t));return {got,done}},
     // La du milieu : écart en centièmes de demi-ton entre le piano et le diapason
-    la(){let b=null;for(const p of pk)if(p.f>392&&p.f<494&&p.m>floor*12&&(!b||p.m>b.m))b=p;if(!b||top<2e-5)return null;const h=near(b.f*2,60);return h?1200*Math.log2(b.f/440):null}
+    la(){if(!hist.length)return null;peaks(hist.at(-1).m,null);let b=null;for(const p of pk)if(p.f>392&&p.f<494&&p.m>floor*12&&(!b||p.m>b.m))b=p;if(!b||top<2e-5)return null;const h=near(b.f*2,60);return h?1200*Math.log2(b.f/440):null}
   }}
 let lis=false,tun=null,mic=null,ear=null,earAt=0,armAt=0,ask=0,sayT=0,help=false;
 const say=(x,s=7)=>{$('say').textContent=x;clearTimeout(sayT);if(x&&s)sayT=setTimeout(()=>$('say').textContent='',s*1000)};
@@ -563,9 +593,9 @@ async function listen(){
   if(!ons.length)return say('Il n’y a rien à jouer pour cette main.');
   if(!await openMic())return;lis=true;face();arm();say('J’écoute. Joue la note allumée.',4)}
 // Prépare l'oreille pour les notes de l'instant courant
-function arm(){
+function arm(from=t){
   t=ons.find(o=>o>=t-2e-3)??ons[0];if(t===undefined)return halt();const all=Q.filter(n=>Math.abs(n.t-t)<2e-3);
-  armAt=performance.now();help=false;ear.step([...new Set(all.filter(active).map(midi))],all.map(midi),armAt/1000);tagKey=''}
+  armAt=performance.now();help=false;ear.step([...new Set(all.filter(active).map(midi))],all.map(midi),armAt/1000,Math.max(0,t-from)*60/P.bpm,Object.fromEntries(all.filter(active).map(n=>[midi(n),n.h])));tagKey=''}
 function hearing(now){
   if(!mic||now-earAt<28)return;earAt=now;mic.an.getFloatTimeDomainData(mic.buf);const r=ear.push(mic.buf,now/1000);
   $('micb').style.setProperty('--v',Math.max(0,Math.min(1,1+Math.log10(ear.level+1e-5)/2.6)).toFixed(2));
@@ -575,9 +605,9 @@ function hearing(now){
   for(const m of r.got.keys())keys[m]?.e.classList.add('ok');
   if(r.done){
     for(const m of r.got.keys()){const k=keys[m]?.e;if(k){k.classList.remove('bien');void k.offsetWidth;k.classList.add('bien')}}
-    say('');const L=loop(),nx=ons.find(o=>o>t+2e-3&&(!L||o<L[1]-1e-3));
+    say('');const L=loop(),was=t,nx=ons.find(o=>o>t+2e-3&&(!L||o<L[1]-1e-3));
     if(nx!==undefined)t=nx;else if(L)t=ons.find(o=>o>=L[0]-1e-3)??ons[0];else{t=P.end;halt();return say('Morceau terminé, bravo !')}
-    arm();remember()}
+    arm(was);remember()}
   else if(!help&&ear.hits>2&&now-armAt>6000){help=true;const x=[...new Set(Q.filter(n=>active(n)&&Math.abs(n.t-t)<2e-3&&!r.got.has(midi(n))).map(label))];say(`Je n’entends pas ${x.join(' ni ')}. Rejoue un peu plus fort, ou touche Après pour passer.`,9)}}
 async function tuneUp(){stop();panel();if(!await openMic())return;tun=[];face();say('Joue le La du milieu du clavier, tout seul, et laisse-le sonner.',0)}
 const speed=v=>{S.speed=Math.max(20,Math.min(120,v));save();ui()};
