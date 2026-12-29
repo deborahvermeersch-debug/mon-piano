@@ -139,6 +139,8 @@ ou, avec des paroles :
 <fieldset><legend>Avancer</legend><div class="seg" id="mode"><button data-v="run">Ça défile</button><button data-v="step">Pas à pas</button><button data-v="wait">Attends-moi (micro)</button></div>
 <small>« Attends-moi » : l'appli écoute ton piano et n'avance que lorsque tu joues la bonne note. Elle ne joue rien elle-même.</small>
 <button id="tune" style="margin-top:8px">Régler sur mon piano</button></fieldset>
+<fieldset><legend>Écart des doigts</legend><div class="seg" id="span"><button data-v="small">Petites mains</button><button data-v="full">Comme écrit</button></div>
+<small>« Petites mains » : l’air et la basse restent, et aucun accord n’est plus large que de Do à La.</small></fieldset>
 <fieldset><legend>Main gauche</legend><div class="seg" id="left"><button data-v="full">Comme écrite</button><button data-v="easy">Simplifiée, en accords</button></div></fieldset>
 <fieldset><legend>Durée des notes</legend><div class="seg" id="dur"><button data-v="bloc">Blocs</button><button data-v="num">Nombre de temps</button><button data-v="fig">Petite note</button></div></fieldset>
 <fieldset><legend>Affichage des notes</legend><div class="seg" id="view"><button data-v="B">Nom sur la portée</button><button data-v="A">Note et nom</button><button data-v="C">Noms seuls</button></div></fieldset>
@@ -189,7 +191,7 @@ DEMO.push(
  air('nuit','Gruber, Douce nuit',84,3,0,'G4/6 A4/2 G4/4 | E4/12 | G4/6 A4/2 G4/4 | E4/12 | D5/8 D5/4 | B4/12 | C5/8 C5/4 | G4/12 | A4/8 A4/4 | C5/6 B4/2 A4/4 | G4/6 A4/2 G4/4 | E4/12 | A4/8 A4/4 | C5/6 B4/2 A4/4 | G4/6 A4/2 G4/4 | E4/12 | D5/8 D5/4 | F5/6 D5/2 B4/4 | C5/12 | E5/12 | C5/4 G4/4 E4/4 | G4/6 F4/2 D4/4 | C4/24','C C C C G G C C F F C C F F C C G G C C C G C C'),
  air('grace','Air traditionnel, Amazing Grace',84,3,1,'D4/4 | G4/8 B4/2 G4/2 | B4/8 A4/4 | G4/8 E4/4 | D4/8 D4/4 | G4/8 B4/2 G4/2 | B4/8 A4/4 | D5/20 B4/4 | D5/6 B4/2 D5/2 B4/2 | G4/8 D4/4 | E4/6 G4/2 G4/2 E4/2 | D4/8 D4/4 | G4/8 B4/2 G4/2 | B4/8 A4/4 | G4/12','G G C G G G D D G G C G G D G'));
 let mine=store.get('piano.pieces',[]);
-const S=Object.assign({piece:'elise',speed:50,mode:'run',hand:'2',view:'B',fall:false,left:'full',dur:'bloc',kind:'simple',fing:true,chords:true,full:false,vr:100,vl:100,vm:0,hear:'mine',count:true,ramp:false,tune:0,pedal:true,sung:true},store.get('piano.set',{}));
+const S=Object.assign({piece:'elise',speed:50,mode:'run',hand:'2',view:'B',fall:false,left:'full',dur:'bloc',kind:'simple',fing:true,chords:true,full:false,vr:100,vl:100,vm:0,hear:'mine',count:true,ramp:false,tune:0,pedal:true,sung:true,span:'small'},store.get('piano.set',{}));
 if(S.sound===false)S.vr=S.vl=0;if(S.metro)S.vm=60;delete S.sound;delete S.metro;
 const PR=store.get('piano.prog',{}),rec=id=>PR[id]??={},keepPR=()=>store.set('piano.prog',PR);
 const save=()=>store.set('piano.set',S);
@@ -269,7 +271,7 @@ function fingers(){const mineF=PR[P.id]?.f||{};
       const ms=c.map(midi),all=choose(c.length),keep=(L,g)=>{const x=L.filter(g);return x.length?x:L},own=c.some(n=>n.u)&&all.filter(o=>c.every((n,i)=>!n.u||n.u===o[i]));
       let opts=keep(own&&own.length?own:all,o=>fits(o,ms));if(c.length>1&&ms.some(m=>Math.abs(m-ms[0])>12))opts=keep(opts,o=>o[0]===1&&o.at(-1)===5);opts=keep(opts,o=>c.every((n,i)=>!n.f||n.u||n.f===o[i]));
       const cur=opts.map(o=>{let q=0;
-        o.forEach((f,i)=>{if(f===4)q+=.9;if(f===5)q+=.5;if(isBlack(ms[i])&&f===1)q+=2;if(isBlack(ms[i])&&f===5)q+=.8;for(let j=0;j<i;j++)q+=reach(Math.abs(ms[i]-ms[j]),o[j],f)*.8});if(o.length>2&&Math.abs(ms.at(-1)-ms[0])>5&&(o[0]!==1||o.at(-1)!==5))q+=3;
+        o.forEach((f,i)=>{if(f===4)q+=.9;if(f===5)q+=.5;if(isBlack(ms[i])&&f===1)q+=2;if(isBlack(ms[i])&&f===5)q+=.8;for(let j=0;j<i;j++)q+=reach(Math.abs(ms[i]-ms[j]),o[j],f)*.8});if(o.length>2&&Math.abs(ms.at(-1)-ms[0])>5&&(o[0]!==1||o.at(-1)!==5))q+=3;if(o.length===2&&Math.abs(ms[1]-ms[0])>6&&(o[0]!==1||o[1]!==5))q+=o[0]===1&&o[1]===4?4:12;
         let best=0,from=-1;const T0=c[0].t+.05;
         if(prev){best=1e9;const gap=c[0].t-Math.max(...prev.c.map(n=>n.t+n.d)),w=gap>.2*(P.beat||1)?.45:1;
           prev.st.forEach((x,k)=>{let s=0,z=0;prev.o[k].forEach((f1,i)=>o.forEach((f2,j)=>{s+=step(prev.ms[i],f1,ms[j],f2,h);z++}));
@@ -301,8 +303,20 @@ let PED=[];
 function pedals(){
   if(P.ped?.length)return P.ped;const out=[];
   for(const c of CH){let a=c.t;for(const b of [...P.bars.filter(b=>b>c.t+1e-3&&b<c.t+c.d-1e-3),c.t+c.d]){out.push([a,b]);a=b}}return out}
-function rebuild(){CH=chordsOf();if(S.kind==='simple')CH=CH.map(c=>({...c,b:c.n.split('/')[1],n:plain(c.n)}));
-  Q=P.song?accomp():!easy()&&P.arp?[...P.notes,...CH.flatMap(arp)]:easy()?[...P.notes.filter(n=>n.h===0),...CH.flatMap((c,ci)=>tones(c.n).map(x=>({...x,t:c.t,d:c.d,h:1,ci})))]:P.notes;
+// Petites mains : on garde l'air (note du haut à droite) et la basse (note du bas à gauche), et tout ce qui dépasse une sixte
+// autour d'elles est retiré quand la note est déjà jouée ailleurs, sinon rapproché d'une octave
+const SIXTE=9;
+function tight(N){const G=new Map();for(const n of N){const k=n.h+':'+n.t.toFixed(4);G.has(k)?G.get(k).push(n):G.set(k,[n])}
+  const out=new Map();
+  for(const c of G.values()){const ms=c.map(midi),hi=Math.max(...ms),lo=Math.min(...ms);if(hi-lo<=SIXTE)continue;
+    const h=c[0].h,a=h?lo:hi,s=h?-7:7,kept=new Set(ms.filter(m=>Math.abs(m-a)<=SIXTE)),pc=new Set([...kept].map(m=>m%12));
+    for(const n of c){const m=midi(n);if(kept.has(m))continue;let x=null;
+      if(!pc.has(m%12)&&!N.some(o=>o.h!==h&&o.t<=n.t+1e-3&&o.t+o.d>n.t+1e-3&&midi(o)%12===m%12)){const v={...n,p:n.p+s,f:0};while(Math.abs(midi(v)-a)>SIXTE&&(a-midi(v))*(h?-1:1)>0)v.p+=s;
+        if(Math.abs(midi(v)-a)<=SIXTE&&(a-midi(v))*(h?-1:1)>0&&!kept.has(midi(v))){x=v;kept.add(midi(v));pc.add(m%12)}}
+      out.set(n,x)}}
+  return out.size?N.map(n=>out.has(n)?out.get(n):n).filter(Boolean):N}
+function rebuild(){CH=chordsOf();const PN=S.span==='small'?tight(P.notes):P.notes;if(S.kind==='simple')CH=CH.map(c=>({...c,b:c.n.split('/')[1],n:plain(c.n)}));
+  Q=P.song?accomp():!easy()&&P.arp?[...PN,...CH.flatMap(arp)]:easy()?[...PN.filter(n=>n.h===0),...CH.flatMap((c,ci)=>tones(c.n).map(x=>({...x,t:c.t,d:c.d,h:1,ci})))]:PN;
   fingers();PED=S.pedal?pedals():[];$('ped').hidden=!PED.length;$('pedby').textContent=P.ped?.length?'Pour ce morceau : d’après la partition.':'Pour ce morceau : proposition d’après les accords, ton oreille décide.';
   const bt=P.beat||1,num=P.num||4;beats=[];P.bars.forEach((a,i)=>{const len=(P.bars[i+1]??P.end)-a,off=i===0&&len<bt*num-1e-3?num-Math.round(len/bt):0;for(let k=0;k*bt<len-1e-3;k++)beats.push({t:a+k*bt,k:k+1+off})});
   $('tags').classList.toggle('two',CH.length>0&&(S.chords||easy()));
@@ -659,7 +673,7 @@ function pick(n,x,y){pickN=n;const f=$('fp');f.querySelector('p').textContent=`D
   f.querySelectorAll('button').forEach(b=>b.style.color=+b.dataset.f===n.g?'#241400':'')}
 $('fp').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!pickN)return;const q=rec(P.id);q.f??={};if(+b.dataset.f)q.f[fkey(pickN)]=+b.dataset.f;else delete q.f[fkey(pickN)];keepPR();S.fing=true;save();ui();$('fp').hidden=true;rebuild()});
 
-const SEG=['mode','view','left','dur','kind','hear'],CK=['chords','full','fing','count','ramp','pedal','sung'],VOL=['vr','vl','vm'];
+const SEG=['mode','view','span','left','dur','kind','hear'],CK=['chords','full','fing','count','ramp','pedal','sung'],VOL=['vr','vl','vm'];
 function ui(){
   for(const g of SEG)$(g).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S[g]));
   for(const c of CK)$(c).checked=S[c];for(const c of VOL)$(c).value=S[c];
